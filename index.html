@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d050b">
+<title>Для Кариночки 🌸</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d050b;
+    color: #ffe3ed;
+    user-select: none;
+    touch-action: none;
+  }
+  body {
+    font-family: system-ui, -apple-system, "SF Pro Display", "Segoe UI", sans-serif;
+  }
+  #scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: pointer;
+  }
+
+  header {
+    position: absolute;
+    top: max(5.5%, env(safe-area-inset-top));
+    width: 100%;
+    text-align: center;
+    pointer-events: none;
+    font-size: clamp(18px, 4.8vw, 28px);
+    font-weight: 400;
+    letter-spacing: .08em;
+    color: rgba(255, 212, 228, .92);
+    text-shadow: 0 0 22px rgba(237, 82, 125, .6);
+    z-index: 2;
+  }
+  .cursor {
+    display: inline-block;
+    width: 1.5px;
+    height: 1em;
+    margin-left: 3px;
+    vertical-align: -.12em;
+    background: #f5b6ce;
+    animation: blink .85s steps(2) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Романтичная надпись снизу */
+  .love-wrap {
+    position: absolute;
+    bottom: max(9%, env(safe-area-inset-bottom) + 28px);
+    left: 50%;
+    transform: translate(-50%, 10px);
+    width: min(90%, 460px);
+    text-align: center;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 1.1s ease, transform 1.1s ease;
+  }
+  .love-wrap.visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .love-main {
+    font-size: clamp(17px, 4.7vw, 23px);
+    font-weight: 600;
+    line-height: 1.38;
+    color: #ffe8f0;
+    text-shadow: 0 0 20px rgba(255, 88, 140, .65), 0 2px 10px rgba(0, 0, 0, .7);
+    margin-bottom: 8px;
+  }
+  .love-sub {
+    font-size: clamp(14px, 3.9vw, 17.5px);
+    font-weight: 400;
+    line-height: 1.5;
+    color: rgba(255, 214, 229, .92);
+    text-shadow: 0 0 16px rgba(235, 75, 125, .45), 0 2px 8px rgba(0, 0, 0, .75);
+  }
+
+  .hint {
+    position: absolute;
+    bottom: max(2.8%, env(safe-area-inset-bottom) + 8px);
+    width: 100%;
+    text-align: center;
+    font-size: 12px;
+    letter-spacing: .05em;
+    color: rgba(255, 195, 218, .48);
+    pointer-events: none;
+    z-index: 2;
+    animation: pulseHint 2.6s ease-in-out infinite;
+    transition: opacity .6s ease;
+  }
+  .hint.hidden {
+    opacity: 0 !important;
+    animation: none;
+  }
+  @keyframes pulseHint {
+    0%, 100% { opacity: .32; }
+    50% { opacity: .72; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<header><span id="titleText"></span><span class="cursor"></span></header>
+
+<div class="love-wrap" id="loveWrap">
+  <div class="love-main">Кариночка, я тебя очень сильно люблю! ❤️🐱</div>
+  <div class="love-sub">Ты моя бусинка и цветочек,<br>ты лучшее, что случалось со мной в жизни 💕🐾</div>
+</div>
+
+<div class="hint" id="hint">коснись экрана ✨🐾</div>
+
+<script>
+const MESSAGE = 'для тебя:';
+const CYCLE = 16.5;
+
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const titleEl = document.getElementById('titleText');
+const loveWrap = document.getElementById('loveWrap');
+const hintEl = document.getElementById('hint');
+
+const TAU = Math.PI * 2;
+const clamp = x => Math.max(0, Math.min(1, x));
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const easeOut = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+
+let seed = 72419;
+function random() {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+// 6 слоёв лепестков
+const layers = [
+  [3, .23, 1.08], [4, .39, 1.00], [5, .57, .91],
+  [6, .77, .79],  [7, .97, .66],  [8, 1.16, .55]
+];
+
+function petal(l, i, u, v, bloom) {
+  const [count, radius, height] = layers[l];
+  const b = smooth(bloom);
+
+  const angle = TAU * i / count + l * 1.87
+    + v * Math.PI / count * (1.05 + 0.30 * b) * Math.pow(Math.sin(Math.PI * u / 2), .65)
+    + .66 * (1 - u);
+
+  const radScale = 0.31 + 0.69 * b;
+  const tulipPinch = 1 - (1 - b) * 0.42 * Math.pow(u, 2.1);
+  const r = radius * radScale * tulipPinch * (.075 + .925 * Math.pow(u, 1.25)) * (1 - .24 * v * v + .14 * v);
+
+  const hScale = 1.26 - 0.26 * b;
+  const cupCurve = (-.25 * v * v + .13 * v) * u * u;
+  const z = -.58 + height * hScale * (1.12 * u - .14 * Math.pow(u, 7) + cupCurve) + .09 * Math.pow(u, 7) * b;
+
+  return [r * Math.cos(angle), r * Math.sin(angle), z];
+}
+
+function normalAt(l, i, u, v, bloom, p) {
+  const a = petal(l, i, Math.min(1, u + .002), v, bloom);
+  const b = petal(l, i, u, v + .002, bloom);
+  const ax = a[0] - p[0], ay = a[1] - p[1], az = a[2] - p[2];
+  const bx = b[0] - p[0], by = b[1] - p[1], bz = b[2] - p[2];
+  const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+  const d = Math.hypot(x, y, z) || 1;
+  return [x / d, y / d, z / d];
+}
+
+// Сетка для Z-буфера
+const U = 14, V = 12, perMesh = (U + 1) * (V + 1);
+const petalCount = layers.reduce((n, l) => n + l[0], 0);
+const mesh0 = new Float32Array(petalCount * perMesh * 3);
+const mesh1 = new Float32Array(petalCount * perMesh * 3);
+const mesh2 = new Float32Array(petalCount * perMesh * 3);
+const projected = new Float32Array(petalCount * perMesh * 3);
+const meshLayer = [];
+
+let mv = 0;
+for (let l = 0; l < layers.length; l++) {
+  for (let i = 0; i < layers[l][0]; i++) {
+    meshLayer.push(l);
+    for (let u = 0; u <= U; u++) {
+      for (let v = 0; v <= V; v++) {
+        const uu = Math.max(.0001, u / U), vv = 2 * v / V - 1;
+        const p0 = petal(l, i, uu, vv, 0);
+        const p1 = petal(l, i, uu, vv, 0.5);
+        const p2 = petal(l, i, uu, vv, 1);
+        mesh0[mv] = p0[0]; mesh0[mv + 1] = p0[1]; mesh0[mv + 2] = p0[2];
+        mesh1[mv] = p1[0]; mesh1[mv + 1] = p1[1]; mesh1[mv + 2] = p1[2];
+        mesh2[mv] = p2[0]; mesh2[mv + 1] = p2[1]; mesh2[mv + 2] = p2[2];
+        mv += 3;
+      }
+    }
+  }
+}
+
+// 112 200+ частиц цветка
+const SAMPLES = 3400;
+const TOTAL = petalCount * SAMPLES;
+const STRIDE = 24;
+const points = new Float32Array(TOTAL * STRIDE);
+
+let q = 0;
+for (let l = 0; l < layers.length; l++) {
+  const lNorm = l / (layers.length - 1);
+  for (let i = 0; i < layers[l][0]; i++) {
+    const dir = TAU * i / layers[l][0] + l * 1.87;
+    for (let j = 0; j < SAMPLES; j++) {
+      let u = Math.sqrt(random()) * .998 + .0005;
+      let v = random() * 2 - 1;
+      if (j % 6 === 0) u = .982 + random() * .017;
+      if (j % 10 === 0) v = (random() < .5 ? -1 : 1) * (.972 + random() * .027);
+
+      const p0 = petal(l, i, u, v, 0);
+      const p1 = petal(l, i, u, v, 0.5);
+      const p2 = petal(l, i, u, v, 1);
+      const n0 = normalAt(l, i, u, v, 0, p0);
+      const n2 = normalAt(l, i, u, v, 1, p2);
+
+      const edge = Math.max(Math.pow(u, 22), Math.pow(Math.abs(v), 24) * u * .85);
+      const grain = random();
+      const arrival = .42 * lNorm + .10 * random();
+      const departure = .38 * (1 - lNorm) + .10 * random();
+      const exitAngle = dir * 0.45 - 0.55 + (random() - .5) * .95;
+
+      points[q++] = p0[0]; points[q++] = p0[1]; points[q++] = p0[2];
+      points[q++] = p1[0]; points[q++] = p1[1]; points[q++] = p1[2];
+      points[q++] = p2[0]; points[q++] = p2[1]; points[q++] = p2[2];
+      points[q++] = n0[0]; points[q++] = n0[1]; points[q++] = n0[2];
+      points[q++] = n2[0]; points[q++] = n2[1]; points[q++] = n2[2];
+      points[q++] = edge;
+      points[q++] = grain;
+      points[q++] = arrival;
+      points[q++] = departure;
+      points[q++] = Math.cos(exitAngle);
+      points[q++] = Math.sin(exitAngle);
+      points[q++] = lNorm;
+      points[q++] = random();
+      points[q++] = random();
+    }
+  }
+}
+
+let W = 1, H = 1, BW = 1, BH = 1, bufferScale = 1, particleImage;
+const particleCanvas = document.createElement('canvas');
+const pctx = particleCanvas.getContext('2d');
+const glowA = document.createElement('canvas');
+const gctxA = glowA.getContext('2d');
+const glowB = document.createElement('canvas');
+const gctxB = glowB.getContext('2d');
+
+function resize() {
+  W = Math.max(1, innerWidth);
+  H = Math.max(1, innerHeight);
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  bufferScale = Math.min(1.25, 680 / W, 1180 / H);
+  BW = Math.max(4, Math.round(W * bufferScale));
+  BH = Math.max(4, Math.round(H * bufferScale));
+  particleCanvas.width = BW;
+  particleCanvas.height = BH;
+  particleImage = pctx.createImageData(BW, BH);
+
+  glowA.width = Math.max(32, Math.round(BW / 3));
+  glowA.height = Math.max(32, Math.round(BH / 3));
+  glowB.width = Math.max(16, Math.round(BW / 8));
+  glowB.height = Math.max(16, Math.round(BH / 8));
+}
+
+const D = 320, depth = new Float32Array(D * D), depthScale = D / 3.5;
+
+function camera(t) {
+  const yaw = .32 * Math.sin(t * .75);
+  const tilt = .68 + .12 * Math.sin(t * .55 - .4);
+  const roll = t * .88;
+
+  const a = Math.cos(yaw), b = Math.sin(yaw);
+  const c = Math.cos(tilt), d = Math.sin(tilt);
+  const e = Math.cos(roll), f = Math.sin(roll);
+  return [
+    a * e + b * d * f, -a * f + b * d * e, b * c,
+    c * f, c * e, -d,
+    -b * e + a * d * f, b * f + a * d * e, a * c
+  ];
+}
+
+function triangle(ia, ib, ic) {
+  const ax = projected[ia], ay = projected[ia + 1], az = projected[ia + 2];
+  const bx = projected[ib], by = projected[ib + 1], bz = projected[ib + 2];
+  const cx = projected[ic], cy = projected[ic + 1], cz = projected[ic + 2];
+  const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+  if (Math.abs(den) < .01) return;
+
+  const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+  const x1 = Math.min(D - 1, Math.ceil(Math.max(ax, bx, cx)));
+  const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+  const y1 = Math.min(D - 1, Math.ceil(Math.max(ay, by, cy)));
+  const w1x = (by - cy) / den, w1y = (cx - bx) / den;
+  const w2x = (cy - ay) / den, w2y = (ax - cx) / den;
+
+  for (let y = y0; y <= y1; y++) {
+    let w1 = w1x * (x0 + .5 - cx) + w1y * (y + .5 - cy);
+    let w2 = w2x * (x0 + .5 - cx) + w2y * (y + .5 - cy);
+    for (let x = x0; x <= x1; x++, w1 += w1x, w2 += w2x) {
+      const w3 = 1 - w1 - w2;
+      if (w1 < 0 || w2 < 0 || w3 < 0) continue;
+      const z = w1 * az + w2 * bz + w3 * cz;
+      const id = y * D + x;
+      if (z > depth[id]) depth[id] = z;
+    }
+  }
+}
+
+function visibility(m, bloom, assembly, departure) {
+  depth.fill(-1e6);
+  const b0 = (1 - bloom) * (1 - bloom);
+  const b1 = 2 * (1 - bloom) * bloom;
+  const b2 = bloom * bloom;
+
+  for (let k = 0; k < mesh0.length; k += 3) {
+    const x = b0 * mesh0[k] + b1 * mesh1[k] + b2 * mesh2[k];
+    const y = b0 * mesh0[k + 1] + b1 * mesh1[k + 1] + b2 * mesh2[k + 1];
+    const z = b0 * mesh0[k + 2] + b1 * mesh1[k + 2] + b2 * mesh2[k + 2];
+
+    const rx = m[0] * x + m[1] * y + m[2] * z;
+    const ry = m[3] * x + m[4] * y + m[5] * z;
+    const rz = m[6] * x + m[7] * y + m[8] * z;
+    const perspective = 5 / (5 - rz);
+    projected[k] = D / 2 + rx * perspective * depthScale;
+    projected[k + 1] = D / 2 + ry * perspective * depthScale;
+    projected[k + 2] = rz;
+  }
+
+  for (let p = 0; p < petalCount; p++) {
+    const l = meshLayer[p] / (layers.length - 1);
+    if (assembly < .42 * l + .44 || departure > .38 * (1 - l) + .46) continue;
+    for (let u = 0; u < U; u++) {
+      for (let v = 0; v < V; v++) {
+        const a = (p * perMesh + u * (V + 1) + v) * 3;
+        const b = a + 3, c = a + (V + 1) * 3, d = c + 3;
+        triangle(a, b, c);
+        triangle(b, d, c);
+      }
+    }
+  }
+}
+
+function drawFlowerParticles(t, bloom, assembly, departure, cx, cy, scale) {
+  const m = camera(t);
+  visibility(m, bloom, assembly, departure);
+
+  const data = particleImage.data;
+  data.fill(0);
+
+  const entering = assembly < 1;
+  const leaving = departure > 0;
+  const maxDim = Math.max(W, H);
+
+  for (let k = 0; k < points.length; k += STRIDE) {
+    const arrival = points[k + 17];
+    const dep = points[k + 18];
+
+    const local = entering
+      ? clamp((assembly - arrival) / .48)
+      : leaving ? clamp((departure - dep) / .52) : 1;
+
+    if ((entering && local <= 0) || (leaving && local >= 1)) continue;
+
+    const lNorm = points[k + 21];
+    const lb = clamp(bloom * 1.18 - (1 - lNorm) * 0.18 * (1 - bloom));
+    const lb0 = (1 - lb) * (1 - lb), lb1 = 2 * (1 - lb) * lb, lb2 = lb * lb;
+
+    const x = lb0 * points[k] + lb1 * points[k + 3] + lb2 * points[k + 6];
+    const y = lb0 * points[k + 1] + lb1 * points[k + 4] + lb2 * points[k + 7];
+    const z = lb0 * points[k + 2] + lb1 * points[k + 5] + lb2 * points[k + 8];
+
+    const rx = m[0] * x + m[1] * y + m[2] * z;
+    const ry = m[3] * x + m[4] * y + m[5] * z;
+    const rz = m[6] * x + m[7] * y + m[8] * z;
+    const perspective = 5 / (5 - rz);
+    const px = rx * perspective, py = ry * perspective;
+
+    const zx = Math.floor(D / 2 + px * depthScale);
+    const zy = Math.floor(D / 2 + py * depthScale);
+    if (zx < 1 || zy < 1 || zx >= D - 1 || zy >= D - 1) continue;
+
+    if ((entering ? local > .94 : leaving ? local < .05 : true) && rz < depth[zy * D + zx] - .085) {
+      continue;
+    }
+
+    let sx = cx + px * scale;
+    let sy = cy + py * scale;
+    const grain = points[k + 16];
+
+    if (entering) {
+      const e = easeOut(local);
+      const away = 1 - e;
+      const cornerPick = points[k + 22];
+      const arcSeed = points[k + 23];
+
+      let ox, oy;
+      if (cornerPick < 0.72) {
+        ox = -0.15 * W - arcSeed * 180;
+        oy = -0.12 * H - grain * 180;
+      } else if (cornerPick < 0.88) {
+        ox = W * 1.14 + arcSeed * 140;
+        oy = -0.10 * H - grain * 140;
+      } else {
+        ox = -0.14 * W - arcSeed * 140;
+        oy = H * 1.08 + grain * 140;
+      }
+
+      const dx = ox - sx;
+      const dy = oy - sy;
+      const curl = Math.sin(local * Math.PI) * (0.34 + 0.28 * (arcSeed - 0.5));
+      sx = sx + dx * away - dy * curl;
+      sy = sy + dy * away + dx * curl;
+    } else if (leaving) {
+      const e = local * local * (1.4 - 0.4 * local);
+      const ex = points[k + 19], ey = points[k + 20];
+      const dist = maxDim * (0.95 + 0.45 * grain);
+      const ox = cx + ex * dist + maxDim * 0.28;
+      const oy = cy + ey * dist - maxDim * 0.16;
+
+      const dx = ox - sx;
+      const dy = oy - sy;
+      const curl = Math.sin(local * Math.PI) * (0.32 + 0.25 * (grain - 0.5));
+      sx = sx + dx * e - dy * curl;
+      sy = sy + dy * e + dx * curl;
+    }
+
+    const ix = Math.round(sx * bufferScale);
+    const iy = Math.round(sy * bufferScale);
+    if (ix < 1 || iy < 1 || ix >= BW - 2 || iy >= BH - 2) continue;
+
+    const nx = points[k + 9] * (1 - lb) + points[k + 12] * lb;
+    const ny = points[k + 10] * (1 - lb) + points[k + 13] * lb;
+    const nz = points[k + 11] * (1 - lb) + points[k + 14] * lb;
+    const lx = m[0] * nx + m[1] * ny + m[2] * nz;
+    const ly = m[3] * nx + m[4] * ny + m[5] * nz;
+    const lz = m[6] * nx + m[7] * ny + m[8] * nz;
+
+    const light = clamp(-.43 * lx - .54 * ly + .72 * lz);
+    const edge = points[k + 15];
+    const b = clamp(.28 + .60 * light + .24 * edge + .14 * grain);
+    const sparkle = grain > .962 && edge > .42;
+
+    const red = sparkle ? 255 : Math.round(72 + 183 * b);
+    const green = sparkle ? 190 : Math.round(6 + 72 * b + 46 * edge);
+    const blue = sparkle ? 222 : Math.round(24 + 98 * b + 50 * edge);
+
+    const fade = leaving ? clamp((1 - local) * 3.5) : entering ? clamp(local * 4) : 1;
+    const alpha = Math.round((170 + 85 * grain) * fade);
+
+    const id = (iy * BW + ix) * 4;
+    if (data[id + 3] < alpha) {
+      data[id] = red;
+      data[id + 1] = green;
+      data[id + 2] = blue;
+      data[id + 3] = alpha;
+    }
+
+    if (sparkle || grain > .55) {
+      const a2 = Math.round(alpha * (sparkle ? .72 : .42));
+      const idR = id + 4;
+      const idD = id + BW * 4;
+      if (data[idR + 3] < a2) {
+        data[idR] = red; data[idR + 1] = green; data[idR + 2] = blue; data[idR + 3] = a2;
+      }
+      if (sparkle && data[idD + 3] < a2) {
+        data[idD] = red; data[idD + 1] = green; data[idD + 2] = blue; data[idD + 3] = a2;
+      }
+    }
+  }
+
+  pctx.putImageData(particleImage, 0, 0);
+
+  gctxA.clearRect(0, 0, glowA.width, glowA.height);
+  gctxA.drawImage(particleCanvas, 0, 0, glowA.width, glowA.height);
+  gctxB.clearRect(0, 0, glowB.width, glowB.height);
+  gctxB.drawImage(glowA, 0, 0, glowB.width, glowB.height);
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = .55;
+  ctx.drawImage(glowB, 0, 0, W, H);
+  ctx.globalAlpha = .68;
+  ctx.drawImage(glowA, 0, 0, W, H);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(particleCanvas, 0, 0, W, H);
+  ctx.restore();
+}
+
+// ========= ФОНОВЫЕ ИСКРЫ И ПЛАВАЮЩИЕ СЕРДЕЧКИ =========
+const dust = Array.from({ length: 42 }, () => [random(), random(), random(), random()]);
+const ambientHearts = Array.from({ length: 12 }, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  size: 4 + Math.random() * 5,
+  speed: 14 + Math.random() * 18,
+  sway: 10 + Math.random() * 14,
+  phase: Math.random() * TAU,
+  alpha: 0.08 + Math.random() * 0.14
+}));
+
+function drawHeart(x, y, size, rot, color, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  const s = size;
+  ctx.moveTo(0, s * 0.35);
+  ctx.bezierCurveTo(-s * 0.9, -s * 0.35, -s * 0.55, -s * 1.1, 0, -s * 0.45);
+  ctx.bezierCurveTo(s * 0.55, -s * 1.1, s * 0.9, -s * 0.35, 0, s * 0.35);
+  ctx.fill();
+  ctx.restore();
+}
+
+// ========= ИНТЕРАКТИВНЫЕ ВСПЫШКИ ПРИ КАСАНИИ =========
+const tapBursts = [];
+const CUTE_ICONS = ['💖', '🐾', '🐱', '💕', '✨'];
+
+function spawnBurst(x, y, count, withIcons) {
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * TAU;
+    const spd = 35 + Math.random() * 135;
+    const roll = Math.random();
+    let kind = 'spark';
+    let icon = '';
+    if (withIcons && roll > 0.86) {
+      kind = 'emoji';
+      icon = CUTE_ICONS[Math.floor(Math.random() * CUTE_ICONS.length)];
+    } else if (roll > 0.55) {
+      kind = 'heart';
+    }
+
+    tapBursts.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 35,
+      rot: (Math.random() - 0.5) * 0.8,
+      vrot: (Math.random() - 0.5) * 2.4,
+      size: kind === 'heart' ? 4.5 + Math.random() * 5.5 : kind === 'emoji' ? 13 + Math.random() * 6 : 1.4 + Math.random() * 2.2,
+      life: 0,
+      maxLife: 0.9 + Math.random() * 0.85,
+      kind,
+      icon,
+      color: Math.random() < 0.5 ? '#ff7eb3' : Math.random() < 0.7 ? '#ff4d88' : '#ffd1e3'
+    });
+  }
+}
+
+let pointerDown = false;
+let lastTrailTime = 0;
+
+function onTouchDown(e) {
+  pointerDown = true;
+  hintEl.classList.add('hidden');
+  spawnBurst(e.clientX, e.clientY, 26, true);
+}
+
+function onTouchMove(e) {
+  if (!pointerDown) return;
+  const now = performance.now();
+  if (now - lastTrailTime > 45) {
+    lastTrailTime = now;
+    spawnBurst(e.clientX, e.clientY, 6, Math.random() < 0.35);
+  }
+}
+
+function onTouchUp() {
+  pointerDown = false;
+}
+
+canvas.addEventListener('pointerdown', onTouchDown);
+window.addEventListener('pointermove', onTouchMove);
+window.addEventListener('pointerup', onTouchUp);
+window.addEventListener('pointercancel', onTouchUp);
+
+function drawBackground(t, dt, cx, cy) {
+  ctx.fillStyle = '#0d050b';
+  ctx.fillRect(0, 0, W, H);
+
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * .62);
+  g.addColorStop(0, '#4f1229');
+  g.addColorStop(.42, '#250a18');
+  g.addColorStop(1, '#0d050b');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const [x, y, r, p] of dust) {
+    const xx = x * W + Math.sin(t * .4 + p * 20) * 8;
+    const yy = ((y * H - t * (2 + r * 5)) % H + H) % H;
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(245, 92, 138, ' + (.06 + r * .18) + ')';
+    ctx.arc(xx, yy, .45 + r * 1.25, 0, TAU);
+    ctx.fill();
+  }
+
+  for (const h of ambientHearts) {
+    const py = ((h.y * H - t * h.speed) % (H + 40) + (H + 40)) % (H + 40) - 20;
+    const px = h.x * W + Math.sin(t * 0.8 + h.phase) * h.sway;
+    drawHeart(px, py, h.size, Math.sin(t + h.phase) * 0.25, '#ff7aa8', h.alpha);
+  }
+}
+
+function updateAndDrawBursts(dt) {
+  for (let i = tapBursts.length - 1; i >= 0; i--) {
+    const p = tapBursts[i];
+    p.life += dt;
+    if (p.life >= p.maxLife) {
+      tapBursts.splice(i, 1);
+      continue;
+    }
+
+    p.vx *= 0.965;
+    p.vy = p.vy * 0.965 + 45 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.rot += p.vrot * dt;
+
+    const k = p.life / p.maxLife;
+    const alpha = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+
+    if (p.kind === 'heart') {
+      drawHeart(p.x, p.y, p.size, p.rot, p.color, alpha * 0.9);
+    } else if (p.kind === 'emoji') {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `${p.size}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot * 0.35);
+      ctx.fillText(p.icon, 0, 0);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+const start = performance.now();
+let prevNow = start;
+
+function render(now) {
+  const dt = Math.min(0.05, (now - prevNow) / 1000);
+  prevNow = now;
+  const elapsed = (now - start) / 1000;
+  const t = elapsed % CYCLE;
+
+  const assembly = clamp(t / 4.0);
+  const bloom = smooth(clamp((t - 4.0) / 4.2));
+  const departure = clamp((t - 11.7) / 4.6);
+
+  titleEl.textContent = t < 0.2 ? '' : MESSAGE.slice(0, Math.floor(clamp((t - 0.2) / 1.5) * MESSAGE.length) + 1);
+
+  // Показываем тёплую надпись с момента распускания и оставляем, пока не начнётся новый цикл
+  const showLove = t >= 4.1 && t <= 14.4;
+  loveWrap.classList.toggle('visible', showLove);
+
+  const cx = W * 0.5;
+  const cy = H * 0.40;
+  const scale = Math.min(W * 0.39, H * 0.25);
+
+  drawBackground(elapsed, dt, cx, cy);
+  drawFlowerParticles(elapsed, bloom, assembly, departure, cx, cy, scale);
+  updateAndDrawBursts(dt);
+
+  requestAnimationFrame(render);
+}
+
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
